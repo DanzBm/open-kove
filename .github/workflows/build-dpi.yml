@@ -1,0 +1,51 @@
+name: Build Open Kove APK (fork)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleGithubDebug --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/github/debug/app-github-debug.apk open-kove-dpi.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-kove-dpi
+          path: open-kove-dpi.apk
+          retention-days: 30
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete dpi-build --yes --cleanup-tag || true
+          gh release create dpi-build open-kove-dpi.apk \
+            --prerelease \
+            --target "${{ github.sha }}" \
+            --title "Open Kove (DPI selector build)" \
+            --notes "Personal build with the UI size (DPI) selector. Debug-signed: uninstall any other Open Kove first."
