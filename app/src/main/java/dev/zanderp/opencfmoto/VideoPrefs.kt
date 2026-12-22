@@ -86,6 +86,8 @@ enum class DpiMode(val dpi: Int, val label: String) {
     DPI_240(240, "240 dpi"),
     DPI_280(280, "280 dpi"),
     DPI_320(320, "320 dpi"),
+    /** Rider-typed value, stored separately (see [VideoPrefs.customDpi]). */
+    CUSTOM(-1, "Personalizado"),
 }
 
 /**
@@ -116,6 +118,9 @@ object VideoPrefs {
     private const val KEY_POWER = "power_mode"
     private const val KEY_RESOLUTION = "resolution_mode"
     private const val KEY_DPI = "dpi_mode"
+    private const val KEY_DPI_CUSTOM = "dpi_custom"
+    const val MIN_CUSTOM_DPI = 100
+    const val MAX_CUSTOM_DPI = 480
 
     // Match panel aspect (AA margins): Auto uses DashMemory / profile panel size for every bike.
     private const val KEY_MATCH_MODE = "match_aspect_mode"
@@ -175,6 +180,21 @@ object VideoPrefs {
 
     fun setDpiMode(ctx: Context, mode: DpiMode) {
         BikeScope.putString(prefs(ctx), ctx, KEY_DPI, mode.name)
+    }
+
+    /** The last typed DPI, or 0 if none has been saved. */
+    fun customDpi(ctx: Context): Int =
+        BikeScope.getString(prefs(ctx), ctx, KEY_DPI_CUSTOM, null)?.toIntOrNull() ?: 0
+
+    fun setCustomDpi(ctx: Context, dpi: Int) {
+        BikeScope.putString(prefs(ctx), ctx, KEY_DPI_CUSTOM, dpi.toString())
+        setDpiMode(ctx, DpiMode.CUSTOM)
+    }
+
+    /** The density to force on Android Auto, or 0 to keep the bike profile's own. */
+    fun effectiveDpi(ctx: Context): Int {
+        val mode = dpiMode(ctx)
+        return if (mode == DpiMode.CUSTOM) customDpi(ctx) else mode.dpi
     }
 
     fun matchAspectMode(ctx: Context): MatchAspectMode {

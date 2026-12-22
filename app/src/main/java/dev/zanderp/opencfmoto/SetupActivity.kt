@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -148,6 +149,10 @@ class SetupActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.dpi_240).setOnClickListener { setDpi(DpiMode.DPI_240) }
         findViewById<MaterialButton>(R.id.dpi_280).setOnClickListener { setDpi(DpiMode.DPI_280) }
         findViewById<MaterialButton>(R.id.dpi_320).setOnClickListener { setDpi(DpiMode.DPI_320) }
+        findViewById<MaterialButton>(R.id.dpi_custom_apply).setOnClickListener { applyCustomDpi() }
+        VideoPrefs.customDpi(this).takeIf { it > 0 }?.let {
+            findViewById<EditText>(R.id.dpi_custom_input).setText(it.toString())
+        }
         findViewById<MaterialButton>(R.id.theme_auto).setOnClickListener { setMapTheme(MapTheme.AUTO) }
         findViewById<MaterialButton>(R.id.theme_day).setOnClickListener { setMapTheme(MapTheme.DAY) }
         findViewById<MaterialButton>(R.id.theme_night).setOnClickListener { setMapTheme(MapTheme.NIGHT) }
@@ -284,6 +289,18 @@ class SetupActivity : AppCompatActivity() {
         toast("UI size: ${m.label}")
     }
 
+    private fun applyCustomDpi() {
+        val input = findViewById<EditText>(R.id.dpi_custom_input)
+        val dpi = input.text.toString().toIntOrNull()
+        if (dpi == null || dpi !in VideoPrefs.MIN_CUSTOM_DPI..VideoPrefs.MAX_CUSTOM_DPI) {
+            input.error = "Entre ${VideoPrefs.MIN_CUSTOM_DPI} y ${VideoPrefs.MAX_CUSTOM_DPI}"
+            return
+        }
+        VideoPrefs.setCustomDpi(this, dpi)
+        refreshOptions()
+        toast("UI size: $dpi dpi")
+    }
+
     /** Map day/night applies live (no reconnect needed) — push it to any running AA session. */
     private fun setMapTheme(theme: MapTheme) {
         NightPrefs.setTheme(this, theme)
@@ -392,7 +409,10 @@ class SetupActivity : AppCompatActivity() {
         powerDesc.text = getString(power.labelRes)
         resDesc.text = getString(res.labelRes)
         val dpiMode = VideoPrefs.dpiMode(this)
-        dpiDesc.text = dpiMode.label
+        dpiDesc.text = if (dpiMode == DpiMode.CUSTOM)
+            "Personalizado: ${VideoPrefs.customDpi(this)} dpi"
+        else
+            dpiMode.label
         themeDesc.text = getString(theme.labelRes)
         dblTapDesc.text = getString(dbl.labelRes)
         holdsDesc.text = if (holdsOn) {
@@ -437,7 +457,8 @@ class SetupActivity : AppCompatActivity() {
             R.id.dpi_213 to DpiMode.DPI_213,
             R.id.dpi_240 to DpiMode.DPI_240,
             R.id.dpi_280 to DpiMode.DPI_280,
-            R.id.dpi_320 to DpiMode.DPI_320)
+            R.id.dpi_320 to DpiMode.DPI_320,
+            R.id.dpi_custom_apply to DpiMode.CUSTOM)
         highlight(theme,
             R.id.theme_auto to MapTheme.AUTO,
             R.id.theme_day to MapTheme.DAY,

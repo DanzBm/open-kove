@@ -24,7 +24,9 @@ enum class ButtonAction(val id: String, val label: String) {
     DPAD_RIGHT("right", "D-pad right"),
     NAV_1("nav1", "Navigate to saved place 1"),
     NAV_2("nav2", "Navigate to saved place 2"),
-    NAV_3("nav3", "Navigate to saved place 3");
+    NAV_3("nav3", "Navigate to saved place 3"),
+    VOLUME_UP("volUp", "Subir volumen (celular)"),
+    VOLUME_DOWN("volDown", "Bajar volumen (celular)");
 
     /** Nav actions read better as the place's own name once one is saved. */
     fun displayLabel(context: Context): String = when (this) {

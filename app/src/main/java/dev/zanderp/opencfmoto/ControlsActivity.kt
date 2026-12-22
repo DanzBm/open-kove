@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.view.KeyEvent
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -131,6 +132,17 @@ class ControlsActivity : AppCompatActivity() {
             if (checked) ensureMicPermission()
         }
 
+        val swVolume = findViewById<MaterialSwitch>(R.id.switch_free_volume)
+        swVolume.isChecked = ButtonMode.isFreeVolume(this)
+        swVolume.setOnCheckedChangeListener { _, checked ->
+            ButtonMode.setFreeVolume(this, checked)
+            MediaButtonBridge.instance?.refreshVolumeMode()
+        }
+
+        findViewById<MaterialButton>(R.id.btn_my_buttons).setOnClickListener {
+            startActivity(Intent(this, MyButtonsActivity::class.java))
+        }
+
         findViewById<MaterialButton>(R.id.btn_customize).setOnClickListener {
             startActivity(Intent(this, ButtonMappingActivity::class.java))
         }
@@ -217,6 +229,24 @@ class ControlsActivity : AppCompatActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             insetsController.show(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    /**
+     * Phone volume keys move the same level as the slider. Going through the bridge matters while
+     * handlebar capture is on: a raw volume change would be read as a ▲/▼ press from the bike.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val step = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 1
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val (now, max) = MediaButtonBridge.volumeLevels(this)
+            MediaButtonBridge.setVolume(this, (now + step).coerceIn(0, max))
+            syncVolumeUi()
+        }
+        return true
     }
 
     /** Match the SeekBar to the live music stream (and bridge pin, when capturing). */

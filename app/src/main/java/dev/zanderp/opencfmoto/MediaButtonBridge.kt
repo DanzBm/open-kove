@@ -464,6 +464,10 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
      * Controls slider hint covers that.
      */
     private fun pinVolume() {
+        if (ButtonMode.isFreeVolume(context)) {
+            unpinVolume()   // leaves pinnedVolume at -1, so the observer ignores volume changes
+            return
+        }
         try {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             if (userVolume < 0) userVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -504,7 +508,8 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
         try {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val v = level.coerceIn(0, max)
-            userVolume = v
+            // In free-volume mode nothing is held, so always read the live level.
+            userVolume = if (ButtonMode.isFreeVolume(context)) -1 else v
             ignoreVolumeChanges = true
             try {
                 if (ButtonMode.isControlAa(context) && pinnedVolume >= 0) {
@@ -519,6 +524,11 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
         } catch (e: Exception) {
             log("[BTN] setListeningVolume failed: $e")
         }
+    }
+
+    /** Apply a change of [ButtonMode.isFreeVolume] to a running session. */
+    fun refreshVolumeMode() {
+        handler.post { if (ButtonMode.isControlAa(context)) pinVolume() }
     }
 
     /** Current music volume and stream max (for the Controls SeekBar). */
@@ -561,6 +571,17 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
                 // fast path and fire ×2 immediately. Otherwise let the time-window detector decide,
                 // so dashes that send two separate ~1-step writes still register a double-tap.
                 val forceDouble = kotlin.math.abs(jump) >= DOUBLE_TAP_STEPS
+                val signal = if (up) CustomButtons.VOL_UP else CustomButtons.VOL_DOWN
+                if (CustomButtons.screenOpen) {
+                    CustomButtons.detector?.invoke(signal)
+                    return
+                }
+                val custom = CustomButtons.get(context, signal)
+                if (custom != null) {
+                    if (forceDouble && custom.double != ButtonAction.NONE) runCustom(custom, custom.double)
+                    else customTap(custom)
+                    return
+                }
                 // Volume UP = backward (previous item), DOWN = forward (next item) — same semantics as
                 // the 800MT's ◀/▶ track keys, so both layouts drive the same gestures.
                 val single = if (up) ButtonGesture.NAV_BACK else ButtonGesture.NAV_FWD
@@ -644,6 +665,9 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
     private fun cancelPendingTaps() {
         taps.values.forEach { it.pending?.let(handler::removeCallbacks) }
         taps.clear()
+        customPending.values.forEach(handler::removeCallbacks)
+        customPending.clear()
+        customDownAt.clear()
     }
 
     // ── gesture → action dispatch ────────────────────────────────────────────────────────────────
@@ -672,6 +696,8 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
             ButtonAction.NAV_1 -> navigate(0)
             ButtonAction.NAV_2 -> navigate(1)
             ButtonAction.NAV_3 -> navigate(2)
+            ButtonAction.VOLUME_UP -> setListeningVolume(volumeLevels().first + 1)
+            ButtonAction.VOLUME_DOWN -> setListeningVolume(volumeLevels().first - 1)
         }
     }
 
@@ -739,6 +765,19 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             @Suppress("DEPRECATION")
             val ke = mediaButtonIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return true
+            val signal = CustomButtons.normalize(ke.keyCode)
+            if (CustomButtons.screenOpen) {
+                if (ke.action == KeyEvent.ACTION_DOWN && ke.repeatCount == 0) {
+                    CustomButtons.detector?.let { d -> handler.post { d(signal) } }
+                }
+                return true
+            }
+            val custom = CustomButtons.get(context, signal)
+            if (custom != null && ButtonMode.isControlAa(context)) {
+                lastKeyAt = SystemClock.elapsedRealtime()
+                onCustomKey(custom, ke)
+                return true
+            }
             when (ke.action) {
                 KeyEvent.ACTION_DOWN -> {
                     val repeat = if (ke.repeatCount > 0) " repeat=${ke.repeatCount}" else ""
@@ -751,12 +790,66 @@ class MediaButtonBridge(private val context: Context, private val log: (String) 
         }
         // Fallbacks: the bike takes the raw-key path above; other dashes / BT remotes may dispatch
         // here. These carry no hold timing, so they can only ever be a short press / double-tap.
-        override fun onPlay() = detectDoubleTap(
-            ButtonGesture.SELECT_PRESS, ButtonGesture.SELECT_DOUBLE, forceDouble = false,
-        )
-        override fun onPause() = detectDoubleTap(
-            ButtonGesture.SELECT_PRESS, ButtonGesture.SELECT_DOUBLE, forceDouble = false,
-        )
+        override fun onPlay() = onTransportSelect()
+        override fun onPause() = onTransportSelect()
+    }
+
+    private fun onTransportSelect() {
+        val signal = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        if (CustomButtons.screenOpen) {
+            CustomButtons.detector?.let { d -> handler.post { d(signal) } }
+            return
+        }
+        val custom = CustomButtons.get(context, signal)
+        if (custom != null) customTap(custom)
+        else detectDoubleTap(ButtonGesture.SELECT_PRESS, ButtonGesture.SELECT_DOUBLE, forceDouble = false)
+    }
+
+    // ── "Mis botones" (per-signal functions) ─────────────────────────────────────────────────────
+
+    private val customDownAt = HashMap<Int, Long>()
+    private val customPending = HashMap<Int, Runnable>()
+
+    private fun onCustomKey(b: CustomButton, ke: KeyEvent) {
+        val usesHold = b.long != ButtonAction.NONE && ButtonTimingPrefs.holdsEnabled(context)
+        if (ke.action == KeyEvent.ACTION_DOWN) {
+            if (!usesHold) {
+                if (ke.repeatCount == 0) customTap(b)
+            } else if (ke.repeatCount == 0) {
+                customDownAt[b.signal] = SystemClock.elapsedRealtime()
+            } else if (customDownAt.remove(b.signal) != null) {
+                runCustom(b, b.long)
+            }
+        } else if (ke.action == KeyEvent.ACTION_UP) {
+            val downAt = customDownAt.remove(b.signal) ?: return
+            val held = SystemClock.elapsedRealtime() - downAt
+            if (held >= ButtonTimingPrefs.longPressMs(context)) runCustom(b, b.long) else customTap(b)
+        }
+    }
+
+    private fun customTap(b: CustomButton) {
+        if (b.double == ButtonAction.NONE) {
+            runCustom(b, b.tap)
+            return
+        }
+        val pending = customPending.remove(b.signal)
+        if (pending != null) {
+            handler.removeCallbacks(pending)
+            runCustom(b, b.double)
+            return
+        }
+        val single = Runnable {
+            customPending.remove(b.signal)
+            runCustom(b, b.tap)
+        }
+        customPending[b.signal] = single
+        handler.postDelayed(single, ButtonTimingPrefs.doubleTapMs(context))
+    }
+
+    private fun runCustom(b: CustomButton, action: ButtonAction) {
+        if (!ButtonMode.isControlAa(context)) return
+        log("[BTN] ${b.name} → ${action.label}")
+        perform(action)
     }
 
     private fun isSelectKey(keyCode: Int) = when (keyCode) {

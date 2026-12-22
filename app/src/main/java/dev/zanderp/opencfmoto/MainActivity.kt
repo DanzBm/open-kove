@@ -217,7 +217,7 @@ class MainActivity : AppCompatActivity() {
         BikeProfileHolder.aaVideoOverride = userOverride ?: autoGeo
         // User-chosen Android Auto density (Setup -> UI size). Applied on top of whatever resolution
         // was picked above, so it also works with the resolution on Auto.
-        VideoPrefs.dpiMode(this).dpi.takeIf { it > 0 }?.let { userDpi ->
+        VideoPrefs.effectiveDpi(this).takeIf { it > 0 }?.let { userDpi ->
             BikeProfileHolder.aaVideoOverride = BikeProfileHolder.aaVideo.copy(dpi = userDpi)
         }
         val spec = BikeProfileHolder.aaVideo

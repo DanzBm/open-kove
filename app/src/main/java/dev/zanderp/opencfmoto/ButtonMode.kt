@@ -28,4 +28,14 @@ object ButtonMode {
     fun set(context: Context, controlAa: Boolean) {
         BikeScope.putBoolean(prefs(context), context, KEY, controlAa)
     }
+
+    private const val KEY_FREE_VOLUME = "freeVolume"
+
+    /** true = phone volume changes (intercom, phone keys) are just volume, never a bar press. */
+    fun isFreeVolume(context: Context): Boolean =
+        BikeScope.getBoolean(prefs(context), context, KEY_FREE_VOLUME, false)
+
+    fun setFreeVolume(context: Context, free: Boolean) {
+        BikeScope.putBoolean(prefs(context), context, KEY_FREE_VOLUME, free)
+    }
 }
