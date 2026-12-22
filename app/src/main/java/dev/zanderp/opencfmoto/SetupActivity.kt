@@ -41,6 +41,7 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var fitDesc: TextView
     private lateinit var powerDesc: TextView
     private lateinit var resDesc: TextView
+    private lateinit var dpiDesc: TextView
     private lateinit var themeDesc: TextView
     private lateinit var dblTapDesc: TextView
     private lateinit var holdsDesc: TextView
@@ -91,6 +92,7 @@ class SetupActivity : AppCompatActivity() {
         fitDesc = findViewById(R.id.fit_desc)
         powerDesc = findViewById(R.id.power_desc)
         resDesc = findViewById(R.id.res_desc)
+        dpiDesc = findViewById(R.id.dpi_desc)
         themeDesc = findViewById(R.id.theme_desc)
         dblTapDesc = findViewById(R.id.dbltap_desc)
         holdsDesc = findViewById(R.id.holds_desc)
@@ -140,6 +142,12 @@ class SetupActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.res_land_hd).setOnClickListener { setResolution(ResolutionMode.LANDSCAPE_HD) }
         findViewById<MaterialButton>(R.id.res_port_sd).setOnClickListener { setResolution(ResolutionMode.PORTRAIT_SD) }
         findViewById<MaterialButton>(R.id.res_port_hd).setOnClickListener { setResolution(ResolutionMode.PORTRAIT_HD) }
+        findViewById<MaterialButton>(R.id.dpi_auto).setOnClickListener { setDpi(DpiMode.AUTO) }
+        findViewById<MaterialButton>(R.id.dpi_200).setOnClickListener { setDpi(DpiMode.DPI_200) }
+        findViewById<MaterialButton>(R.id.dpi_213).setOnClickListener { setDpi(DpiMode.DPI_213) }
+        findViewById<MaterialButton>(R.id.dpi_240).setOnClickListener { setDpi(DpiMode.DPI_240) }
+        findViewById<MaterialButton>(R.id.dpi_280).setOnClickListener { setDpi(DpiMode.DPI_280) }
+        findViewById<MaterialButton>(R.id.dpi_320).setOnClickListener { setDpi(DpiMode.DPI_320) }
         findViewById<MaterialButton>(R.id.theme_auto).setOnClickListener { setMapTheme(MapTheme.AUTO) }
         findViewById<MaterialButton>(R.id.theme_day).setOnClickListener { setMapTheme(MapTheme.DAY) }
         findViewById<MaterialButton>(R.id.theme_night).setOnClickListener { setMapTheme(MapTheme.NIGHT) }
@@ -270,6 +278,12 @@ class SetupActivity : AppCompatActivity() {
         toast(getString(R.string.setup_toast_resolution, getString(m.labelRes)))
     }
 
+    private fun setDpi(m: DpiMode) {
+        VideoPrefs.setDpiMode(this, m)
+        refreshOptions()
+        toast("UI size: ${m.label}")
+    }
+
     /** Map day/night applies live (no reconnect needed) — push it to any running AA session. */
     private fun setMapTheme(theme: MapTheme) {
         NightPrefs.setTheme(this, theme)
@@ -377,6 +391,8 @@ class SetupActivity : AppCompatActivity() {
         fitDesc.text = getString(fit.labelRes)
         powerDesc.text = getString(power.labelRes)
         resDesc.text = getString(res.labelRes)
+        val dpiMode = VideoPrefs.dpiMode(this)
+        dpiDesc.text = dpiMode.label
         themeDesc.text = getString(theme.labelRes)
         dblTapDesc.text = getString(dbl.labelRes)
         holdsDesc.text = if (holdsOn) {
@@ -415,6 +431,13 @@ class SetupActivity : AppCompatActivity() {
             R.id.res_land_hd to ResolutionMode.LANDSCAPE_HD,
             R.id.res_port_sd to ResolutionMode.PORTRAIT_SD,
             R.id.res_port_hd to ResolutionMode.PORTRAIT_HD)
+        highlight(dpiMode,
+            R.id.dpi_auto to DpiMode.AUTO,
+            R.id.dpi_200 to DpiMode.DPI_200,
+            R.id.dpi_213 to DpiMode.DPI_213,
+            R.id.dpi_240 to DpiMode.DPI_240,
+            R.id.dpi_280 to DpiMode.DPI_280,
+            R.id.dpi_320 to DpiMode.DPI_320)
         highlight(theme,
             R.id.theme_auto to MapTheme.AUTO,
             R.id.theme_day to MapTheme.DAY,

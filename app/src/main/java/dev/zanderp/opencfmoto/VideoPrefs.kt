@@ -73,6 +73,22 @@ enum class ResolutionMode(val label: String, @StringRes val labelRes: Int, val s
 }
 
 /**
+ * Android Auto UI density (dpi) override. The density sent to Android Auto decides how many "dp"
+ * fit on the dash: dp width = pixels * 160 / dpi. A higher dpi means fewer dp on screen, so bigger
+ * UI elements; a lower dpi means more dp, so smaller elements. Android Auto switches layout at fixed
+ * dp thresholds, which is why 800x480 and 1280x720 at the stock 160 dpi look so different.
+ * [AUTO] keeps the bike profile's own density (160). Applied on the next connect.
+ */
+enum class DpiMode(val dpi: Int, val label: String) {
+    AUTO(0, "Auto — bike profile default (160)"),
+    DPI_200(200, "200 dpi"),
+    DPI_213(213, "213 dpi"),
+    DPI_240(240, "240 dpi"),
+    DPI_280(280, "280 dpi"),
+    DPI_320(320, "320 dpi"),
+}
+
+/**
  * How [AaMargins] are chosen so Android Auto can reflow to the dash panel's real aspect ratio.
  *
  * - [AUTO] (default) — use the panel size learned from the bike (`REQ_CONFIG_CAPTURE` / [DashMemory])
@@ -99,6 +115,7 @@ object VideoPrefs {
     private const val KEY_FIT = "screen_fit"
     private const val KEY_POWER = "power_mode"
     private const val KEY_RESOLUTION = "resolution_mode"
+    private const val KEY_DPI = "dpi_mode"
 
     // Match panel aspect (AA margins): Auto uses DashMemory / profile panel size for every bike.
     private const val KEY_MATCH_MODE = "match_aspect_mode"
@@ -149,6 +166,15 @@ object VideoPrefs {
 
     fun setResolution(ctx: Context, mode: ResolutionMode) {
         BikeScope.putString(prefs(ctx), ctx, KEY_RESOLUTION, mode.name)
+    }
+
+    fun dpiMode(ctx: Context): DpiMode {
+        val name = BikeScope.getString(prefs(ctx), ctx, KEY_DPI, DpiMode.AUTO.name)
+        return runCatching { DpiMode.valueOf(name!!) }.getOrDefault(DpiMode.AUTO)
+    }
+
+    fun setDpiMode(ctx: Context, mode: DpiMode) {
+        BikeScope.putString(prefs(ctx), ctx, KEY_DPI, mode.name)
     }
 
     fun matchAspectMode(ctx: Context): MatchAspectMode {
