@@ -449,6 +449,22 @@
                     android:textColor="@color/text_primary"
                     android:textSize="15sp" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switch_free_volume"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Volumen libre (intercomunicador)"
+                    android:textColor="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_my_buttons"
+                    style="@style/Widget.OpenCfMoto.Segment"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Mis botones (detectar y asignar)" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
